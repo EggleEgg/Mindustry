@@ -1,6 +1,7 @@
 package mindustry.world.blocks.defense.turrets;
 
 import arc.struct.*;
+import arc.util.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.entities.*;
@@ -92,7 +93,7 @@ public class LiquidTurret extends Turret{
         }
 
         @Override
-        protected void findTarget(){
+        protected @Nullable Posc findTarget(){
             if(extinguish && liquids.current().canExtinguish()){
                 int tx = World.toTile(x), ty = World.toTile(y);
                 Fire result = null;
@@ -112,13 +113,12 @@ public class LiquidTurret extends Turret{
                 }
 
                 if(result != null){
-                    target = result;
                     //don't run standard targeting
-                    return;
+                    return result;
                 }
             }
 
-            super.findTarget();
+            return super.findTarget();
         }
 
         @Override

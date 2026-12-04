@@ -25,7 +25,6 @@ import mindustry.graphics.*;
 import mindustry.io.*;
 import mindustry.logic.*;
 import mindustry.type.*;
-import mindustry.ui.*;
 import mindustry.world.*;
 import mindustry.world.blocks.*;
 import mindustry.world.draw.*;
@@ -97,6 +96,8 @@ public class Turret extends ReloadTurret{
     public boolean targetUnderBlocks = true;
     /** If true, the turret will always shoot when it has ammo, regardless of targets in range or any control. */
     public boolean alwaysShooting = false;
+    /** If true, the turret will keep shooting as long as there is *any* valid target within range and {@link #shootCone}. */
+    public boolean keepShootingAny = false;
     /** Whether this turret predicts unit movement. */
     public boolean predictTarget = true;
     /** Function for choosing which unit to target. */
@@ -474,7 +475,7 @@ public class Turret extends ReloadTurret{
 
         @Override
         public void updateTile(){
-            if(!validateTarget()) target = null;
+            if(!hasAnyTarget()) target = null;
             isShooting = alwaysShooting || (unit.controller() instanceof Player ? unit.isShooting() : logicControlled() ? logicShooting : target != null);
 
             if(unit.isPlayer()){ //there's no reason to update this when a player isn't controlling it
@@ -547,24 +548,22 @@ public class Turret extends ReloadTurret{
                 float retargetInterval = target != null ? newTargetInterval : targetInterval;
                 if((targetTimer += Time.delta) >= retargetInterval){
                     targetTimer %= retargetInterval;
-                    findTarget();
+                    target = findTarget();
                 }
+                boolean canShoot = false;
 
-                if(validateTarget()){
-                    boolean canShoot;
+                if(controlled()){ //player behavior
+                    targetPos.set(unit.aimX(), unit.aimY());
+                    canShoot = unit.isShooting();
+                }else if(logicControlled()){ //logic behavior
+                    canShoot = logicShooting;
+                }else if(target != null){ //default AI behavior
+                    targetPosition(target);
 
-                    if(controlled()){ //player behavior
-                        targetPos.set(unit.aimX(), unit.aimY());
-                        canShoot = unit.isShooting();
-                    }else if(logicControlled()){ //logic behavior
-                        canShoot = logicShooting;
-                    }else{ //default AI behavior
-                        targetPosition(target);
-
-                        if(Float.isNaN(rotation)) rotation = 0;
-                        canShoot = within(target, range() + (target instanceof Sized hb ? hb.hitSize()/1.9f : 0f));
-                    }
-
+                    if(Float.isNaN(rotation)) rotation = 0;
+                    canShoot = hasAnyTarget();
+                }
+                if(canShoot){
                     if(!controlled()){
                         unit.aimX(targetPos.x);
                         unit.aimY(targetPos.y);
@@ -576,12 +575,11 @@ public class Turret extends ReloadTurret{
                         turnToTarget(targetRot);
                     }
 
-                    if(!alwaysShooting && Angles.angleDist(rotation, targetRot) < shootCone && canShoot){
+                    if(!alwaysShooting && Angles.angleDist(rotation, targetRot) < shootCone){
                         wasShooting = true;
+                        System.out.println(target);
                         updateShooting();
                     }
-                }else{
-                    target = null;
                 }
 
                 if(alwaysShooting){
@@ -600,8 +598,8 @@ public class Turret extends ReloadTurret{
             super.handleLiquid(source, liquid, amount);
         }
 
-        protected boolean validateTarget(){
-            return !Units.invalidateTarget(target, canHeal() ? Team.derelict : team, x, y) || controlled() || logicControlled();
+        protected boolean validateTarget(Posc targetP){
+            return !Units.invalidateTarget(targetP, canHeal() ? Team.derelict : team, x, y);
         }
 
         protected boolean canHeal(){
@@ -610,7 +608,7 @@ public class Turret extends ReloadTurret{
 
         protected Posc findEnemy(float range){
             var ammo = peekAmmo();
-            Sortf sort = ammo.unitSort != UnitSorts.closest ? ammo.unitSort : unitSort;
+            Sortf sort = ammo != null && ammo.unitSort != UnitSorts.closest ? ammo.unitSort : unitSort;
             if(targetAir && !targetGround){
                 return Units.bestEnemy(team, x, y, range, e -> !e.dead() && !e.isGrounded() && unitFilter.get(e), sort);
             }else{
@@ -621,22 +619,34 @@ public class Turret extends ReloadTurret{
             }
         }
 
-        protected void findTarget(){
+        protected @Nullable Posc findTarget(){
             float trackRange = trackingRange(), range = range();
+            Posc targetP;
 
-            target = findEnemy(range);
+            targetP = findEnemy(range);
             //find another target within the tracking range, but only if there's nothing else (always prioritize standard target)
-            if(!Mathf.equal(trackRange, range) && target == null){
-                target = findEnemy(trackRange);
+            if(!Mathf.equal(trackRange, range) && targetP == null){
+                targetP = findEnemy(trackRange);
             }
 
-            if(target == null && canHeal()){
-                target = Units.findAllyTile(team, x, y, range, b -> b.damaged() && b != this);
+            if(targetP == null && canHeal()){
+                targetP = Units.findAllyTile(team, x, y, range, b -> b.damaged() && b != this);
             }
+            return targetP;
         }
 
         protected void turnToTarget(float targetRot){
             rotation = Angles.moveToward(rotation, targetRot, rotateSpeed * delta() * potentialEfficiency);
+        }
+
+        protected boolean hasAnyTarget(){
+            Posc targetP = null;
+            if(validateTarget(target)){
+                targetP = target;
+            }else if(keepShootingAny){ //Units.invalidateTarget() can stop a turret from shooting when the target dies (even if there are more)
+                targetP = findTarget(); //do not update target, switching constantly is bad
+            }
+            return targetP != null && within(targetP, range() + (targetP instanceof Sized hb ? hb.hitSize() / 1.9f : 0f));
         }
 
         public boolean shouldTurn(){
