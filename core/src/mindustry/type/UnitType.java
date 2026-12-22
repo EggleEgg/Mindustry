@@ -66,6 +66,8 @@ public class UnitType extends UnlockableContent implements Senseable{
     drag = 0.3f,
     /** acceleration as fraction of speed */
     accel = 0.5f,
+    /** how affected this unit is by external applied forces */
+    forceMultiplier = 1,
     /** size of one side of the hitbox square */
     hitSize = 6f,
     /** shake on unit death */

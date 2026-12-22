@@ -411,6 +411,13 @@ public class Renderer implements ApplicationListener{
                 effectBuffer.end();
                 effectBuffer.blit(Shaders.buildBeam);
             });
+
+            Draw.drawRange(Layer.tractorBeam, 1f, () -> effectBuffer.begin(Color.clear), () -> {
+                effectBuffer.end();
+                effectBuffer.blit(Shaders.tractorBeam);
+            });
+
+
         }
 
         Draw.reset();

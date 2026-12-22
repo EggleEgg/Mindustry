@@ -1142,6 +1142,7 @@ public class UnitTypes{
             speed = 1.7f;
             accel = 0.04f;
             drag = 0.016f;
+            forceMultiplier = 0.7f;
             flying = true;
             range = 140f;
             hitSize = 20f;
@@ -1188,6 +1189,7 @@ public class UnitTypes{
             speed = 0.8f;
             accel = 0.04f;
             drag = 0.04f;
+            forceMultiplier = 0.07f;
             rotateSpeed = 1.9f;
             flying = true;
             lowAltitude = true;
@@ -1264,6 +1266,7 @@ public class UnitTypes{
             speed = 0.54f;
             accel = 0.04f;
             drag = 0.04f;
+            forceMultiplier = 0.07f;
             rotateSpeed = 1f;
             flying = true;
             lowAltitude = true;
@@ -1477,6 +1480,7 @@ public class UnitTypes{
             rotateSpeed = 2f;
             accel = 0.05f;
             drag = 0.017f;
+            forceMultiplier = 0.1f;
             lowAltitude = false;
             flying = true;
             autoDropBombs = true;
@@ -1553,6 +1557,7 @@ public class UnitTypes{
             rotateSpeed = 1f;
             accel = 0.04f;
             drag = 0.018f;
+            forceMultiplier = 0.04f;
             flying = true;
             engineOffset = 46f;
             engineSize = 7.8f;

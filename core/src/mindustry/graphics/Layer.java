@@ -65,6 +65,9 @@ public class Layer{
     //building plans
     plans = 85,
 
+    //tractor beams
+    tractorBeam = 87,
+
     //flying units (low altitude)
     flyingUnitLow = 90,
 

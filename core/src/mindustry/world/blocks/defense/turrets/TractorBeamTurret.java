@@ -4,6 +4,8 @@ import arc.audio.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
+import arc.math.geom.*;
+import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
 import mindustry.annotations.Annotations.*;
@@ -27,6 +29,16 @@ public class TractorBeamTurret extends BaseTurret{
     public float scaledForce = 0f;
     public float damage = 0f;
     public boolean targetAir = true, targetGround = false;
+    /** Number of beams created. */
+    public int maxTargets = 1;
+    /** If non-negative, the maximum total force this turret will exert towards all targets. */
+    public float forceBudget = -1;
+    /** Whether to pull units at a certain proportion of their speed. */
+    public boolean clampedVelocity = false;
+    /** Fraction of speed used for clampedVelocity. */
+    public float targetVelocity = 0.75f;
+    /** If targetVelocity is true, equalizes the effective slowdown from push and pull forces. */ // complicated ik
+    public boolean equalize = true;
     public Color laserColor = Color.white;
     public StatusEffect status = StatusEffects.none;
     public float statusDuration = 300;
@@ -73,10 +85,13 @@ public class TractorBeamTurret extends BaseTurret{
     }
 
     public class TractorBeamBuild extends BaseTurretBuild{
-        public @Nullable Unit target;
-        public float lastX, lastY, strength;
+        public float strength;
         public boolean any;
         public float coolantMultiplier = 1f;
+        private final Seq<Unit> entities = new Seq<>();
+        private final Seq<Unit> remaining = new Seq<>();
+        private final Seq<Vec2> targetPositions = new Seq<>();
+        private final FloatSeq pullStrengths = new FloatSeq();
 
         @Override
         public void updateTile(){
@@ -89,11 +104,17 @@ public class TractorBeamTurret extends BaseTurret{
 
             //retarget
             if(timer(timerTarget, retargetTime)){
-                target = Units.closestEnemy(team, x, y, range, u -> u.checkTarget(targetAir, targetGround));
+                entities.clear();
+                Units.nearbyEnemies(team, x, y, range, u -> {
+                    if(u.checkTarget(targetAir, targetGround) && u.type.targetable && !entities.contains(u)){
+                        entities.add(u);
+                    }
+                });
+                entities.sort(u -> u.dst2(this));
             }
 
             //consume coolant
-            if(target != null && coolant != null){
+            if(!entities.isEmpty() && coolant != null){
                 float maxUsed = coolant.amount;
 
                 Liquid liquid = liquids.current();
@@ -109,41 +130,70 @@ public class TractorBeamTurret extends BaseTurret{
                 coolantMultiplier = 1f + (used * liquid.heatCapacity * coolantMultiplier);
             }
 
-            any = false;
+            pullStrengths.clear();
+            targetPositions.clear();
+            remaining.clear();
+            while(!entities.isEmpty() && entities.first().dead){
+                entities.remove(0);
+            }
+            if(!entities.isEmpty()){
+                rotation = Angles.moveToward(rotation, angleTo(entities.first()), rotateSpeed * edelta);
+            }
 
-            //look at target
-            if(target != null && target.within(this, range + target.hitSize/2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && efficiency > 0.02f){
-                if(!headless){
-                    control.sound.loop(shootSound, this, shootSoundVolume);
-                }
+            float budget = forceBudget;
+            for(int i = 0; i < entities.size && i < maxTargets; i++){
+                Unit target = entities.get(i);
+                if(forceBudget >= 0 && budget <= 0) break;
+                any = false;
 
-                float dest = angleTo(target);
-                rotation = Angles.moveToward(rotation, dest, rotateSpeed * edelta);
-                lastX = target.x;
-                lastY = target.y;
-                strength = Mathf.lerpDelta(strength, 1f, 0.1f);
-
-                //shoot when possible
-                if(Angles.within(rotation, dest, shootCone)){
-                    if(damage > 0){
-                        target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team));
+                //look at target
+                if(target != null && target.within(this, range + target.hitSize / 2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && efficiency > 0.02f){
+                    remaining.add(target);
+                    if(!headless){
+                        control.sound.loop(shootSound, this, shootSoundVolume);
                     }
+
+                    targetPositions.add(new Vec2(target.x, target.y));
+                    strength = Mathf.lerpDelta(strength, 1f, 0.1f);
 
                     if(status != StatusEffects.none && Mathf.chance(statusChance)){
                         target.apply(status, statusDuration);
                     }
 
                     any = true;
-                    target.impulseNet(Tmp.v1.set(this).sub(target).limit((force + (1f - target.dst(this) / range) * scaledForce) * edelta));
+                    float calculatedForce = (force + (1f - target.dst(this) / range) * scaledForce);
+                    if(clampedVelocity){
+                        float clamp = (targetVelocity - target.vel.dot(Tmp.v1.set(this).sub(target).nor())) / ((target.type.speed != 0) ? target.type.speed : 1);
+                        calculatedForce *= Math.min(Math.abs(clamp), 1f) * Math.signum(clamp);
+                        if(equalize){
+                            calculatedForce *= (Math.signum(calculatedForce) == -1 && targetVelocity != 1f) ? (1f / (1f - targetVelocity)) : 1f;
+                        }
+                        pullStrengths.add(Math.max(clamp * 0.5f, 0.4f));
+                    }
+                    if(forceBudget >= 0){
+                        if(budget > Math.abs(calculatedForce)){
+                            budget -= Math.abs(calculatedForce);
+                        }else{
+                            calculatedForce = budget * Math.signum(calculatedForce);
+                            budget = 0;
+                        }
+                    }
+                    //the removal of the .limit might be questionable idk, also potentially repeated?
+                    target.impulseNet(Tmp.v1.set(this).sub(target).nor().scl(calculatedForce * target.type.forceMultiplier * edelta));
+                }else{
+                    strength = Mathf.lerpDelta(strength, 0, 0.1f);
                 }
-            }else{
-                strength = Mathf.lerpDelta(strength, 0, 0.1f);
+            }
+            for(Unit target : remaining){
+                if(damage > 0){
+                    target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team) / remaining.size);
+                }
             }
         }
 
         @Override
         public boolean shouldConsume(){
-            return super.shouldConsume() && target != null;
+            return super.shouldConsume() && !entities.isEmpty();
         }
 
         @Override
@@ -160,16 +210,29 @@ public class TractorBeamTurret extends BaseTurret{
 
             //draw laser if applicable
             if(any && !isPayload()){
-                Draw.z(Layer.bullet);
-                float ang = angleTo(lastX, lastY);
+                float ang = 0;
+                if(!targetPositions.isEmpty()){
+                    Vec2 pos = targetPositions.first();
+                    ang = angleTo(pos);
+                }
+                for(int i = 0; i < targetPositions.size; i++){
+                    Vec2 pos = targetPositions.get(i);
+                    Draw.z(Layer.tractorBeam);
 
-                Draw.mixcol(laserColor, Mathf.absin(4f, 0.6f));
+                    Draw.mixcol(laserColor, Mathf.absin(4f, 0.6f));
 
-                Drawf.laser(laser, laserStart, laserEnd,
-                x + Angles.trnsx(ang, shootLength), y + Angles.trnsy(ang, shootLength),
-                lastX, lastY, strength * efficiency * laserWidth);
+                    if(!renderer.animateShields){
+                        Draw.alpha(0.1f);
+                    }
 
-                Draw.mixcol();
+                    float p = (pullStrengths.contains(i)) ? pullStrengths.get(i) : 1;
+                    Drawf.laser(laser, laserStart, laserEnd,
+                    x + Angles.trnsx(ang, shootLength), y + Angles.trnsy(ang, shootLength),
+                    pos.x, pos.y, strength * efficiency * laserWidth * p);
+                    Draw.alpha(1);
+
+                    Draw.mixcol();
+                }
             }
         }
 
