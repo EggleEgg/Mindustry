@@ -3667,6 +3667,7 @@ public class Blocks{
             force = 25f;
             scaledForce = 5f;
             range = 300f;
+            shootCone = 180f;
             damage = 0.05f;
             scaledHealth = 160;
             rotateSpeed = 12;
@@ -3675,6 +3676,7 @@ public class Blocks{
             maxTargets = 20;
             clampedVelocity = true;
             activationTime = 7 * 60f;
+            laserWidth = 1f;
 
             //TODO basically redo the entire flare test... yikes.... or not?
 
@@ -3682,6 +3684,8 @@ public class Blocks{
             coolantMultiplier = 7.5f;
             coolant = consumeCoolant(0.4f);
             //TODO DB fixing for coolant?
+            //TODO add a coolantTargetVelocity?
+            //TODO functional strengths system (if something isnt being targetted, the beam there needs to not disappear instantly)
         }};
 
         swarmer = new ItemTurret("swarmer"){{

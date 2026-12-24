@@ -30,7 +30,7 @@ public class TractorBeamTurret extends BaseTurret{
     public float scaledForce = 0f;
     public float damage = 0f;
     public boolean targetAir = true, targetGround = false;
-    /** Number of beams created. */
+    /** Maximum number of beams created. */
     public int maxTargets = 1;
     /** If non-negative, the maximum total force this turret will exert towards all targets. */
     public float forceBudget = -1;
@@ -117,7 +117,6 @@ public class TractorBeamTurret extends BaseTurret{
             }
 
             //consume coolant
-            //... this isnr actually working
             if(!entities.isEmpty() && coolant != null && coolant.efficiency(this) > 0 && efficiency > 0){
                 float capacity = coolant instanceof ConsumeLiquidFilter filter ? filter.getConsumed(this).heatCapacity : (coolant.consumes(liquids.current()) ? liquids.current().heatCapacity : 0.4f);
                 float amount = coolant.amount * coolant.efficiency(this);
@@ -131,31 +130,23 @@ public class TractorBeamTurret extends BaseTurret{
 
             float eff = efficiency * coolMult, edelta = eff * delta();
 
-            targetPositions.clear();
             remaining.clear();
             entities.remove(unit -> dead);
             if(!entities.isEmpty()){
                 rotation = Angles.moveToward(rotation, angleTo(entities.first()), rotateSpeed * edelta);
             }
 
-            float budget = forceBudget * coolMult;
-            for(int i = 0; i < entities.size && i < maxTargets; i++){
+            float budget = forceBudget;
+            any = false;
+            for(int i = 0; i < entities.size && remaining.size < maxTargets; i++){
                 Unit target = entities.get(i);
                 if(forceBudget >= 0 && budget <= 0) break;
-                any = false;
 
                 //look at target
-                if(target != null && target.within(this, range + target.hitSize / 2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && efficiency > 0.02f){
+                if(target != null && target.within(this, range + target.hitSize / 2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && Angles.within(rotation, angleTo(target), shootCone) && efficiency > 0.02f){
                     remaining.add(target);
                     if(!headless){
                         control.sound.loop(shootSound, this, shootSoundVolume);
-                    }
-
-                    targetPositions.add(new Vec2(target.x, target.y));
-                    strength = Mathf.lerpDelta(strength, 1f, 0.1f);
-
-                    if(status != StatusEffects.none && Mathf.chance(statusChance)){
-                        target.apply(status, statusDuration);
                     }
 
                     any = true;
@@ -175,17 +166,30 @@ public class TractorBeamTurret extends BaseTurret{
                             budget = 0;
                         }
                     }
-                    //the removal of the .limit might be questionable idk, also potentially repeated?
                     target.impulseNet(Tmp.v1.set(this).sub(target).nor().scl(calculatedForce * target.type.forceMultiplier * edelta));
-                }else{
-                    strength = Mathf.lerpDelta(strength, 0, 0.1f);
                 }
             }
-            for(Unit target : remaining){
-                if(damage > 0){
-                    target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team) / remaining.size);
+
+            if(any){
+                strength = Mathf.lerpDelta(strength, 1f, 0.1f);
+                targetPositions.clear();
+                for(Unit target : remaining){
+                    if(damage > 0){
+                        target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team) / remaining.size);
+                    }
+                    if(status != StatusEffects.none && Mathf.chance(statusChance)){
+                        target.apply(status, statusDuration);
+                    }
+                    targetPositions.add(new Vec2(target.x, target.y));
+                }
+            }else{
+                strength = Mathf.lerpDelta(strength, 0, 0.1f);
+                if(strength <= 0.01){
+                    targetPositions.clear();
                 }
             }
+
+
         }
 
         @Override
