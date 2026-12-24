@@ -97,7 +97,6 @@ public class TractorBeamTurret extends BaseTurret{
         private final Seq<Unit> entities = new Seq<>();
         private final Seq<Unit> remaining = new Seq<>();
         private final Seq<Vec2> targetPositions = new Seq<>();
-        private final FloatSeq pullStrengths = new FloatSeq();
 
         @Override
         public void updateTile(){
@@ -132,7 +131,6 @@ public class TractorBeamTurret extends BaseTurret{
 
             float eff = efficiency * coolMult, edelta = eff * delta();
 
-            pullStrengths.clear();
             targetPositions.clear();
             remaining.clear();
             entities.remove(unit -> dead);
@@ -168,7 +166,6 @@ public class TractorBeamTurret extends BaseTurret{
                         if(equalize){
                             calculatedForce *= (Math.signum(calculatedForce) == -1 && targetVelocity != 1f) ? (1f / (1f - targetVelocity)) : 1f;
                         }
-                        pullStrengths.add(Math.max(clamp * 0.5f, 0.4f));
                     }
                     if(forceBudget >= 0){
                         if(budget > Math.abs(calculatedForce)){
@@ -225,10 +222,9 @@ public class TractorBeamTurret extends BaseTurret{
                         Draw.alpha(0.1f);
                     }
 
-                    float p = (pullStrengths.contains(i)) ? pullStrengths.get(i) : 1;
                     Drawf.laser(laser, laserStart, laserEnd,
                     x + Angles.trnsx(ang, shootLength), y + Angles.trnsy(ang, shootLength),
-                    pos.x, pos.y, strength * efficiency * laserWidth * p);
+                    pos.x, pos.y, strength * efficiency * laserWidth);
                     Draw.alpha(1);
 
                     Draw.mixcol();
