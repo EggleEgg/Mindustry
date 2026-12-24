@@ -3664,10 +3664,10 @@ public class Blocks{
 
             hasPower = true;
             size = 2;
-            force = 45f;
-            scaledForce = 10f;
+            force = 25f;
+            scaledForce = 5f;
             range = 300f;
-            damage = 0.5f;
+            damage = 0.05f;
             scaledHealth = 160;
             rotateSpeed = 12;
             forceBudget = force * 5;
@@ -3676,13 +3676,12 @@ public class Blocks{
             clampedVelocity = true;
             activationTime = 7 * 60f;
 
-            //TODO Add coolant
             //TODO basically redo the entire flare test... yikes.... or not?
-            //TODO add prioritization maybe? (some units shouldnt be prioritized like core units)
 
             consumePower(9f);
-            coolant = consumeCoolant(0.3f);
-            //TODO DB fixing for coolant
+            coolantMultiplier = 7.5f;
+            coolant = consumeCoolant(0.4f);
+            //TODO DB fixing for coolant?
         }};
 
         swarmer = new ItemTurret("swarmer"){{
