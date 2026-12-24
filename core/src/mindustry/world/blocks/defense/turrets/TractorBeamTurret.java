@@ -14,6 +14,7 @@ import mindustry.entities.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.type.*;
+import mindustry.world.consumers.*;
 import mindustry.world.meta.*;
 
 import static mindustry.Vars.*;
@@ -75,6 +76,11 @@ public class TractorBeamTurret extends BaseTurret{
         if(status != StatusEffects.none && statusChance > 0f){
             stats.add(Stat.status, StatValues.statusText(status, statusDuration, statusChance));
         }
+
+        //TODO replace entry with something else maybe
+        if(coolant != null){
+            stats.replace(Stat.booster, StatValues.boosters(1, coolant.amount, coolantMultiplier, true, coolant::consumes));
+        }
     }
 
     @Override
@@ -87,7 +93,7 @@ public class TractorBeamTurret extends BaseTurret{
     public class TractorBeamBuild extends BaseTurretBuild{
         public float strength;
         public boolean any;
-        public float coolantMultiplier = 1f;
+        public float coolMult = 1f;
         private final Seq<Unit> entities = new Seq<>();
         private final Seq<Unit> remaining = new Seq<>();
         private final Seq<Vec2> targetPositions = new Seq<>();
@@ -99,8 +105,6 @@ public class TractorBeamTurret extends BaseTurret{
                 activationTimer -= Time.delta;
                 return;
             }
-
-            float eff = efficiency * coolantMultiplier, edelta = eff * delta();
 
             //retarget
             if(timer(timerTarget, retargetTime)){
@@ -114,33 +118,29 @@ public class TractorBeamTurret extends BaseTurret{
             }
 
             //consume coolant
-            if(!entities.isEmpty() && coolant != null){
-                float maxUsed = coolant.amount;
+            //... this isnr actually working
+            if(!entities.isEmpty() && coolant != null && coolant.efficiency(this) > 0 && efficiency > 0){
+                float capacity = coolant instanceof ConsumeLiquidFilter filter ? filter.getConsumed(this).heatCapacity : (coolant.consumes(liquids.current()) ? liquids.current().heatCapacity : 0.4f);
+                float amount = coolant.amount * coolant.efficiency(this);
+                coolant.update(this);
+                coolMult = 1f + (amount * capacity * coolantMultiplier);
 
-                Liquid liquid = liquids.current();
-
-                float used = Math.min(Math.min(liquids.get(liquid), maxUsed * Time.delta), Math.max(0, (1f / coolantMultiplier) / liquid.heatCapacity));
-
-                liquids.remove(liquid, used);
-
-                if(Mathf.chance(0.06 * used)){
+                if(Mathf.chance(0.06 * amount)){
                     coolEffect.at(x + Mathf.range(size * tilesize / 2f), y + Mathf.range(size * tilesize / 2f));
                 }
-
-                coolantMultiplier = 1f + (used * liquid.heatCapacity * coolantMultiplier);
             }
+
+            float eff = efficiency * coolMult, edelta = eff * delta();
 
             pullStrengths.clear();
             targetPositions.clear();
             remaining.clear();
-            while(!entities.isEmpty() && entities.first().dead){
-                entities.remove(0);
-            }
+            entities.remove(unit -> dead);
             if(!entities.isEmpty()){
                 rotation = Angles.moveToward(rotation, angleTo(entities.first()), rotateSpeed * edelta);
             }
 
-            float budget = forceBudget;
+            float budget = forceBudget * coolMult;
             for(int i = 0; i < entities.size && i < maxTargets; i++){
                 Unit target = entities.get(i);
                 if(forceBudget >= 0 && budget <= 0) break;
@@ -199,7 +199,7 @@ public class TractorBeamTurret extends BaseTurret{
         @Override
         public float estimateDps(){
             if(!any || damage <= 0) return 0f;
-            return damage * 60f * efficiency * coolantMultiplier;
+            return damage * 60f * efficiency * coolMult;
         }
 
         @Override
