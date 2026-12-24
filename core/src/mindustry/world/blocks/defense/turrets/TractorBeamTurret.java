@@ -136,13 +136,13 @@ public class TractorBeamTurret extends BaseTurret{
                 rotation = Angles.moveToward(rotation, angleTo(entities.first()), rotateSpeed * edelta);
             }
 
+            //pull targets
             float budget = forceBudget;
             any = false;
             for(int i = 0; i < entities.size && remaining.size < maxTargets; i++){
                 Unit target = entities.get(i);
                 if(forceBudget >= 0 && budget <= 0) break;
 
-                //look at target
                 if(target != null && target.within(this, range + target.hitSize / 2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && Angles.within(rotation, angleTo(target), shootCone) && efficiency > 0.02f){
                     remaining.add(target);
                     if(!headless){

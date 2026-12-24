@@ -3667,7 +3667,7 @@ public class Blocks{
             force = 25f;
             scaledForce = 5f;
             range = 300f;
-            shootCone = 180f;
+            shootCone = 120f;
             damage = 0.05f;
             scaledHealth = 160;
             rotateSpeed = 12;
