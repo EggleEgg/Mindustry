@@ -1557,6 +1557,9 @@ public class UnitType extends UnlockableContent implements Senseable{
         if(unit.shieldAlpha > 0 && drawShields){
             drawShield(unit);
         }
+        if(!isPayload && Math.abs(unit.pulledForce) > 0.01f){
+            drawPull(unit);
+        }
 
         //TODO how/where do I draw under?
         if(parts.size > 0){
@@ -1649,6 +1652,22 @@ public class UnitType extends UnlockableContent implements Senseable{
             Color.clear,
             Tmp.c2.set(unit.type.shieldColor(unit)).lerp(Color.white, Mathf.clamp(unit.hitTime() / 2f)).a(0.7f * alpha)
         );
+    }
+
+    public void drawPull(Unit unit){
+        Draw.z(Layer.tractorBeam);
+        if(renderer != null && !renderer.animateShields){
+            Draw.alpha(0.2f);
+        }
+
+        float pull = Mathf.clamp(Math.abs(unit.pulledForce) / 120f, 0f, 0.08f);
+        float scale = 1f + pull + Mathf.absin(4f, 0.5f * pull);
+        float width = region.width * region.scl() * scale * Draw.xscl, height = region.height * region.scl() * scale * Draw.yscl;
+        Draw.mixcol(Color.valueOf("88a4ff"), Color.white, Mathf.absin(4f, 0.6f));
+        Draw.rect(region, unit.x, unit.y, width, height, unit.rotation - 90);
+        Draw.mixcol(Color.white, 1f);
+        Draw.rect(region, unit.x, unit.y, width - 2.5f, height - 2.5f, unit.rotation - 90);
+        Draw.reset();
     }
 
     public void drawShadow(Unit unit){

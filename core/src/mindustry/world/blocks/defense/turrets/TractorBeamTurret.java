@@ -26,6 +26,10 @@ public class TractorBeamTurret extends BaseTurret{
     public float shootCone = 6f;
     public float shootLength = 5f;
     public float laserWidth = 0.6f;
+    /** Visual laser crossing spread from the source. */
+    public float beamSpread = 2f;
+    /** Maximum visual laser crossing spread from the target. */
+    public float targetSpread = 12f;
     public float force = 0.3f;
     public float scaledForce = 0f;
     public float damage = 0f;
@@ -96,7 +100,6 @@ public class TractorBeamTurret extends BaseTurret{
         public float coolMult = 1f;
         private final Seq<Unit> entities = new Seq<>();
         private final Seq<Unit> remaining = new Seq<>();
-        private final Seq<Vec2> targetPositions = new Seq<>();
 
         @Override
         public void updateTile(){
@@ -109,7 +112,7 @@ public class TractorBeamTurret extends BaseTurret{
             if(timer(timerTarget, retargetTime)){
                 entities.clear();
                 Units.nearbyEnemies(team, x, y, range, u -> {
-                    if(u.checkTarget(targetAir, targetGround) && u.type.targetable && !entities.contains(u)){
+                    if(u.checkTarget(targetAir, targetGround) && u.type.targetable){
                         entities.add(u);
                     }
                 });
@@ -130,20 +133,19 @@ public class TractorBeamTurret extends BaseTurret{
 
             float eff = efficiency * coolMult, edelta = eff * delta();
 
-            remaining.clear();
-            entities.remove(unit -> dead);
-            if(!entities.isEmpty()){
-                rotation = Angles.moveToward(rotation, angleTo(entities.first()), rotateSpeed * edelta);
-            }
-
             //pull targets
             float budget = forceBudget;
             any = false;
+            remaining.clear();
             for(int i = 0; i < entities.size && remaining.size < maxTargets; i++){
                 Unit target = entities.get(i);
                 if(forceBudget >= 0 && budget <= 0) break;
+                if(target == null || target.dead){
+                    entities.remove(i);
+                    continue;
+                }
 
-                if(target != null && target.within(this, range + target.hitSize / 2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && Angles.within(rotation, angleTo(target), shootCone) && efficiency > 0.02f){
+                if(target.within(this, range + target.hitSize / 2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && Angles.within(rotation, angleTo(target), shootCone) && efficiency > 0.02f){
                     remaining.add(target);
                     if(!headless){
                         control.sound.loop(shootSound, this, shootSoundVolume);
@@ -166,30 +168,32 @@ public class TractorBeamTurret extends BaseTurret{
                             budget = 0;
                         }
                     }
-                    target.impulseNet(Tmp.v1.set(this).sub(target).nor().scl(calculatedForce * target.type.forceMultiplier * edelta));
+                    float pullForce = calculatedForce * target.type.forceMultiplier * edelta;
+                    target.pulledForce = target.pulledTime > 0f ? Mathf.lerpDelta(target.pulledForce, pullForce, 0.02f) : pullForce;
+                    target.pulledTime = 1f;
+                    target.impulseNet(Tmp.v1.set(this).sub(target).nor().scl(pullForce));
+
+                    if(status != StatusEffects.none && Mathf.chance(statusChance)){
+                        target.apply(status, statusDuration);
+                    }
+                }else{
+                    target.pulledForce = target.pulledTime = 0f; //update immediately
                 }
+            }
+
+            if(!entities.isEmpty()){
+                rotation = Angles.moveToward(rotation, angleTo(entities.first()), rotateSpeed * edelta);
             }
 
             if(any){
                 strength = Mathf.lerpDelta(strength, 1f, 0.1f);
-                targetPositions.clear();
-                for(Unit target : remaining){
-                    if(damage > 0){
-                        target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team) / remaining.size);
-                    }
-                    if(status != StatusEffects.none && Mathf.chance(statusChance)){
-                        target.apply(status, statusDuration);
-                    }
-                    targetPositions.add(new Vec2(target.x, target.y));
+                float beamDamage = damage * eff * timeScale * state.rules.blockDamage(team);
+                if(beamDamage > 0f){
+                    remaining.each(u -> u.damageContinuousPierce(beamDamage / remaining.size));
                 }
             }else{
                 strength = Mathf.lerpDelta(strength, 0, 0.1f);
-                if(strength <= 0.01){
-                    targetPositions.clear();
-                }
             }
-
-
         }
 
         @Override
@@ -211,28 +215,30 @@ public class TractorBeamTurret extends BaseTurret{
 
             //draw laser if applicable
             if(any && !isPayload()){
-                float ang = 0;
-                if(!targetPositions.isEmpty()){
-                    Vec2 pos = targetPositions.first();
-                    ang = angleTo(pos);
+                float ex = x + Angles.trnsx(rotation, shootLength), ey = y + Angles.trnsy(rotation, shootLength);
+                float width = strength * efficiency * laserWidth;
+
+                Draw.z(Layer.tractorBeam);
+                Draw.mixcol(laserColor, Mathf.absin(4f, 0.6f));
+                if(!renderer.animateShields){
+                    Draw.alpha(0.1f);
                 }
-                for(int i = 0; i < targetPositions.size; i++){
-                    Vec2 pos = targetPositions.get(i);
-                    Draw.z(Layer.tractorBeam);
 
-                    Draw.mixcol(laserColor, Mathf.absin(4f, 0.6f));
-
-                    if(!renderer.animateShields){
-                        Draw.alpha(0.1f);
+                for(Unit target : remaining){
+                    if(Math.abs(beamSpread - targetSpread) < 0.001f){
+                        Drawf.laser(laser, laserStart, laserEnd, ex, ey, target.x, target.y, width);
+                    }else{
+                        float angle = Angles.angle(ex, ey, target.x, target.y);
+                        float spread = Math.min(targetSpread * Math.abs(Mathf.cosDeg(target.rotation - angle)), Math.max(0, target.hitSize * 0.4f));
+                        float tx = Angles.trnsx(angle, 0f, spread), ty = Angles.trnsy(angle, 0f, spread);
+                        for(int side : Mathf.signs){ //beam crossing
+                            Drawf.laser(laser, laserStart, laserEnd, ex + Angles.trnsx(rotation, 0f, beamSpread) * side, ey + Angles.trnsy(rotation, 0f, beamSpread) * side, target.x - tx * side, target.y - ty * side, width);
+                        }
                     }
-
-                    Drawf.laser(laser, laserStart, laserEnd,
-                    x + Angles.trnsx(ang, shootLength), y + Angles.trnsy(ang, shootLength),
-                    pos.x, pos.y, strength * efficiency * laserWidth);
-                    Draw.alpha(1);
-
-                    Draw.mixcol();
                 }
+
+                Draw.alpha(1);
+                Draw.mixcol();
             }
         }
 

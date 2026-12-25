@@ -59,7 +59,7 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
     transient @Nullable UnitType dockedType;
 
     transient String lastCommanded;
-    transient float shadowAlpha = -1f, healTime;
+    transient float shadowAlpha = -1f, healTime, pulledTime, pulledForce;
     transient int lastFogPos;
     /** Only used in suicide units */
     transient boolean hasTarget;
@@ -751,6 +751,8 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
             healTime = 1f;
         }
         healTime -= Time.delta / 20f;
+        pulledTime -= Time.delta / 20f;
+        if(pulledTime <= 0f) pulledForce = 0;
         wasHealed = false;
 
         //die on captured sectors immediately

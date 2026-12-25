@@ -3676,7 +3676,7 @@ public class Blocks{
             maxTargets = 20;
             clampedVelocity = true;
             activationTime = 7 * 60f;
-            laserWidth = 1f;
+            laserWidth = 0.7f;
 
             //TODO basically redo the entire flare test... yikes.... or not?
 
